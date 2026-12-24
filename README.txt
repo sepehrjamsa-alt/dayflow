@@ -54,3 +54,17 @@ Important:
 - The original v3.js, manifest, and icon are retained.
 - Replace the deployed files with the files in this ZIP. Keep a backup of
   the current deployment before replacing it.
+
+----------------------------------------
+Factory reset option
+----------------------------------------
+A new "Factory reset DayFlow" section is available in Settings.
+It requires two confirmations, then removes only DayFlow-owned localStorage
+and sessionStorage keys (keys beginning with "df-") from this browser profile.
+It does not clear other websites' data, browser history, installed app files,
+or the Service Worker cache. The app reloads with an empty profile and no
+saved plans. Notification permission is controlled by the browser/OS and is
+not revoked by this reset.
+
+The reset is intentionally destructive. Export a JSON backup first if you
+want to keep the current data.
