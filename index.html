@@ -37,8 +37,54 @@ label{display:block;color:var(--muted);font-size:14px;margin:13px 0}input,select
 <div class="modal hidden" id="timeModal"><div class="sheet"><div class="sheethead"><strong id="timePickerTitle">انتخاب ساعت</strong><button class="close" data-close="timeModal">×</button></div><div class="clock-display" id="clockDisplay">۱۶:۰۰</div><div class="clock-tabs"><button class="secondary active" id="hourTab">ساعت</button><button class="secondary" id="minuteTab">دقیقه</button><button class="secondary" id="periodToggle">بعدازظهر</button></div><div class="clock-wrap"><div class="clock-face" id="clockFace"><div class="clock-hand" id="clockHand"></div><div class="clock-center"></div></div></div><div class="picker-actions"><button class="secondary" data-close="timeModal">انصراف</button><button class="primary" id="confirmTime">تأیید ساعت</button></div></div></div>
 <script>
 const $=id=>document.getElementById(id);const months=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];const enMonths=['Farvardin','Ordibehesht','Khordad','Tir','Mordad','Shahrivar','Mehr','Aban','Azar','Dey','Bahman','Esfand'];const weekdays=['ش','ی','د','س','چ','پ','ج'];const enWeek=['S','M','T','W','T','F','S'];let lang='fa',selected=new Date(),pickerDate=new Date(),events=JSON.parse(localStorage.getItem('df-events')||'[]'),editing=null,reminderTimers=[],reminderIntervals=[],clockMode='hour',clockHour=16,clockMinute=0,clockPeriod='pm';
-function faParts(date){let p=new Intl.DateTimeFormat('en-u-ca-persian-nu-latn',{year:'numeric',month:'numeric',day:'numeric'}).formatToParts(date),o={};p.forEach(x=>o[x.type]=x.value);return {y:+o.year,m:+o.month,d:+o.day}}
-function fromJ(y,m,d){let start=new Date(y+621,2,18,12);for(let i=0;i<380;i++){let q=new Date(start);q.setDate(start.getDate()+i);let p=faParts(q);if(p.y===y&&p.m===m&&p.d===d)return q}return new Date(start)}
+// Cached Persian-calendar conversion: reuse one formatter and avoid the old 380-day scan.
+const persianDateFormatter = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
+  year: 'numeric', month: 'numeric', day: 'numeric'
+});
+const persianPartsCache = new Map();
+const jalaliDateCache = new Map();
+function faParts(date) {
+  const local = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+  const cacheKey = local.getTime();
+  const cached = persianPartsCache.get(cacheKey);
+  if (cached) return cached;
+  const parts = persianDateFormatter.formatToParts(local);
+  const out = {};
+  for (const part of parts) {
+    if (part.type === 'year' || part.type === 'month' || part.type === 'day') {
+      out[part.type] = Number(part.value);
+    }
+  }
+  const result = { y: out.year, m: out.month, d: out.day };
+  if (persianPartsCache.size > 4096) persianPartsCache.clear();
+  persianPartsCache.set(cacheKey, result);
+  return result;
+}
+function fromJ(y, m, d) {
+  const cacheKey = `${y}/${m}/${d}`;
+  const cached = jalaliDateCache.get(cacheKey);
+  if (cached) return new Date(cached);
+  // A Jalali year begins around March 20/21 in Gregorian year y + 621.
+  let low = new Date(y + 621, 2, 18, 12).getTime();
+  let high = new Date(y + 622, 2, 23, 12).getTime();
+  const target = y * 10000 + m * 100 + d;
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const probe = new Date(mid);
+    probe.setHours(12, 0, 0, 0);
+    const p = faParts(probe);
+    const value = p.y * 10000 + p.m * 100 + p.d;
+    if (value === target) {
+      if (jalaliDateCache.size > 2048) jalaliDateCache.clear();
+      jalaliDateCache.set(cacheKey, probe.getTime());
+      return probe;
+    }
+    if (value < target) low = probe.getTime() + 86400000;
+    else high = probe.getTime() - 86400000;
+  }
+  return new Date(y + 621, 2, 20, 12);
+}
+
 function toJDate(date){let p=faParts(date);return `${p.y}/${String(p.m).padStart(2,'0')}/${String(p.d).padStart(2,'0')}`}
 function parseJ(s){let m=String(s||'').match(/^(\d{4})\/(\d{2})\/(\d{2})$/);if(!m)return null;let d=fromJ(+m[1],+m[2],+m[3]),p=faParts(d);return p.y===+m[1]&&p.m===+m[2]&&p.d===+m[3]?d:null}
 function key(d){return toJDate(d)}function num(n){return lang==='fa'?String(n).replace(/\d/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x]):String(n)}function displayDate(d){let p=faParts(d);return `${num(p.d)} ${lang==='fa'?months[p.m-1]:enMonths[p.m-1]} ${num(p.y)}`}
